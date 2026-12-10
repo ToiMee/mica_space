@@ -1455,17 +1455,17 @@ function buildMessages({ history, question, provider, model, attachments, fileTe
   }
   for (const item of Array.isArray(fileTexts) ? fileTexts : []) {
     if (!item || !item.text) continue
-    content.push({ type: 'text', text: '\n[File: ' + String(item.name || 'file') + ']\n' + String(item.text).slice(0, 12000) })
+    content.push({ type: 'text', text: '\n[File: ' + String(item.name || 'file') + ']\n' + String(item.text).slice(0, MAX_EXTRACTED_TEXT) })
   }
   trimmed.push({ role: 'user', content })
   return trimmed
 }
 
 const TEXT_FILE_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html', 'htm', 'css', 'js', 'jsx', 'ts', 'tsx', 'py', 'java', 'c', 'h', 'cpp', 'cs', 'go', 'rs', 'rb', 'php', 'sh', 'yaml', 'yml', 'toml', 'ini', 'log', 'sql'])
-const MAX_EXTRACTED_TEXT = 12000
+const MAX_EXTRACTED_TEXT = Math.max(12000, Number(process.env.MICA_MAX_EXTRACTED_CHARS) || 60000)
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff'])
-const OCR_MAX_PAGES = 8
+const OCR_MAX_PAGES = Math.max(0, Number(process.env.MICA_OCR_MAX_PAGES) || 0)
 
 async function ensureOcrLanguageData() {
   const directory = path.join(os.tmpdir(), 'mica-ocr-lang')
@@ -1483,14 +1483,18 @@ async function ensureOcrLanguageData() {
   return directory
 }
 
-async function ocrImageBuffer(buffer) {
+async function createOcrWorker() {
   const { createWorker } = await import('tesseract.js')
   const langPath = await ensureOcrLanguageData()
-  const worker = await createWorker('chi_sim+eng', 1, {
+  return createWorker('chi_sim+eng', 1, {
     langPath,
     cachePath: path.join(os.tmpdir(), 'mica-ocr-cache'),
     gzip: true,
   })
+}
+
+async function ocrImageBuffer(buffer) {
+  const worker = await createOcrWorker()
   try {
     const result = await worker.recognize(buffer)
     return String(result && result.data && result.data.text || '').trim()
@@ -1502,26 +1506,27 @@ async function ocrImageBuffer(buffer) {
 async function ocrPdfBuffer(buffer) {
   const { pdf } = await import('pdf-to-img')
   const document = await pdf(buffer, { scale: 2 })
-  const pages = []
+  const worker = await createOcrWorker()
+  const parts = []
+  let pageCount = 0
   try {
     for await (const page of document) {
-      if (pages.length >= OCR_MAX_PAGES) break
-      pages.push(Buffer.from(page))
+      if (OCR_MAX_PAGES > 0 && pageCount >= OCR_MAX_PAGES) break
+      pageCount += 1
+      try {
+        const result = await worker.recognize(Buffer.from(page))
+        const text = String(result && result.data && result.data.text || '').trim()
+        if (text) parts.push(text)
+      } catch (_error) {
+        // A single bad page should not discard the rest.
+      }
+      if (parts.join('\n').length >= MAX_EXTRACTED_TEXT) break
     }
   } finally {
+    try { await worker.terminate() } catch (_error) {}
     if (document && typeof document.destroy === 'function') {
       try { document.destroy() } catch (_error) {}
     }
-  }
-  const parts = []
-  for (const page of pages) {
-    try {
-      const text = await ocrImageBuffer(page)
-      if (text) parts.push(text)
-    } catch (_error) {
-      // A single bad page should not discard the rest.
-    }
-    if (parts.join('\n').length >= MAX_EXTRACTED_TEXT) break
   }
   return parts.join('\n').slice(0, MAX_EXTRACTED_TEXT).trim()
 }

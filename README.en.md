@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-**Current demo:** `0.99.15` · [Download / Release](https://github.com/ToiMee/mica_space/releases/latest)
+**Current demo:** `0.99.16` · [Download / Release](https://github.com/ToiMee/mica_space/releases/latest)
 
 Mica Space is a zoomable, branching conversation map for **DSH (DeepSeek Harness)**. Instead of scrolling through one long chat, each follow-up grows from the answer it belongs to: the main line keeps its context, and every branch stays independently explorable.
 
@@ -27,7 +27,7 @@ In a long conversation, follow-ups pile up under a single answer. To return to a
 - Local memory: main summary + branch summaries + parent/child retrieval;
 - Local zero-config lexical / co-occurrence semantic retrieval;
 - Image and file attachments;
-- Local OCR for image attachments and scanned PDFs (Chinese + English, first 8 pages);
+- Local OCR for image attachments and scanned PDFs (Chinese + English, all pages by default);
 - Trash with folder-level restore;
 - Import/export the whole library, Git backup, recovery;
 - Mica-owned attachment storage with migration of older DSH attachments;
@@ -118,7 +118,7 @@ Agent integration is planned as a v1.0 exploration: optional per-space/per-branc
 
 - The bundled E2E suite uses a mocked Host API; it is browser-real but not a full DSH backend test;
 - Large canvases use viewport culling, not full node virtualization;
-- OCR processes at most 8 pages and depends on scan quality;
+- OCR processes all pages by default (about 60k extracted chars max; set `MICA_OCR_MAX_PAGES` to cap) and depends on scan quality;
 - Older attachments migrate when their space is first opened; original DSH files are kept;
 - The bundled Demo targets Windows x64;
 - This is a preview: back up `.chat-space` before upgrading.

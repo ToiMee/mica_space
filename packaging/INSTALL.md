@@ -1,4 +1,4 @@
-# Mica Space 0.99.15 Demo — 安装说明
+# Mica Space 0.99.16 Demo — 安装说明
 
 这个压缩包已经包含运行依赖，不需要再执行 `npm install`。
 
@@ -7,7 +7,7 @@
 1. 把压缩包完整解压到一个固定目录，例如：
 
    ```text
-   D:\MicaSpace\mica-space-0.99.15
+   D:\MicaSpace\mica-space-0.99.16
    ```
 
 2. 打开 DSH。
@@ -45,4 +45,4 @@
 
 - 包含分支对话地图、文件夹、回收站、本地记忆、备份恢复、OCR 和附件；
 - 不包含 Agent 模式，Agent 计划在 v1.0 尝试；
-- OCR 只处理扫描/图片型 PDF 的前 8 页。
+- OCR 默认处理扫描/图片型 PDF 的全部页；超长文本最多取约 60000 字符。

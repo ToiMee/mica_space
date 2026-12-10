@@ -4029,6 +4029,9 @@ window.__ModuleLoader__.load({
       const streamsRef = useRef(new Map())
       const loadedRef = useRef(false)
       const panRef = useRef(null)
+      const panFrameRef = useRef(0)
+      const pendingPanRef = useRef(null)
+      const worldRef = useRef(null)
       const marqueeRef = useRef(null)
       const touchPointersRef = useRef(new Map())
       const pinchRef = useRef(null)
@@ -5946,10 +5949,23 @@ window.__ModuleLoader__.load({
         if (!pan || pan.pointerId !== event.pointerId) return
         const dx = event.clientX - pan.startX
         const dy = event.clientY - pan.startY
-        commit((previous) => ({
-          ...previous,
-          view: { ...previous.view, x: pan.x + dx, y: pan.y + dy },
-        }))
+        const nextX = pan.x + dx
+        const nextY = pan.y + dy
+        pendingPanRef.current = { x: nextX, y: nextY }
+        if (worldRef.current) {
+          worldRef.current.style.transform = 'translate(' + nextX + 'px, ' + nextY + 'px) scale(' + (spaceRef.current && spaceRef.current.view ? spaceRef.current.view.zoom : view.zoom) + ')'
+        }
+        if (!panFrameRef.current) {
+          panFrameRef.current = requestAnimationFrame(() => {
+            panFrameRef.current = 0
+            const pending = pendingPanRef.current
+            if (!pending) return
+            commit((previous) => ({
+              ...previous,
+              view: { ...previous.view, x: pending.x, y: pending.y },
+            }))
+          })
+        }
       }
 
       const endPan = (event) => {
@@ -5986,6 +6002,15 @@ window.__ModuleLoader__.load({
           return
         }
         if (!panRef.current) return
+        if (panFrameRef.current) {
+          cancelAnimationFrame(panFrameRef.current)
+          panFrameRef.current = 0
+        }
+        if (pendingPanRef.current) {
+          const pending = pendingPanRef.current
+          pendingPanRef.current = null
+          commit((previous) => ({ ...previous, view: { ...previous.view, x: pending.x, y: pending.y } }))
+        }
         panRef.current = null
         try {
           event.currentTarget.releasePointerCapture(event.pointerId)
@@ -6015,6 +6040,7 @@ window.__ModuleLoader__.load({
         const allCardRects = [...turnRects.entries()].map(([id, rect]) => ({ id, ...rect }))
         const mainRects = mainTurns.map((turn) => turnRects.get(turn.id)).filter(Boolean)
         for (let index = 1; index < mainRects.length; index += 1) {
+          if (!linkVisible(mainRects[index - 1], mainRects[index])) continue
           paths.push(h('path', {
             key: 'main-' + index,
             className: 'cs-link-main',
@@ -6040,6 +6066,7 @@ window.__ModuleLoader__.load({
               ? (mainSide === 'left' ? 'right' : mainSide === 'right' ? 'left' : mainSide === 'top' ? 'bottom' : 'top')
               : (position.side || 'left')
             const anchorSide = mainSide || (firstSide === 'left' ? 'right' : firstSide === 'right' ? 'left' : firstSide === 'top' ? 'bottom' : 'top')
+            if (!linkVisible(anchor, first)) continue
             const a = sidePoint(anchor, anchorSide)
             const b = sidePoint(first, firstSide)
             const d = dotMode ? centerPath(anchor, first) : curvePorts(anchor, anchorSide, first, firstSide)
@@ -6053,7 +6080,7 @@ window.__ModuleLoader__.load({
           for (let index = 1; index < visibleTurns.length; index += 1) {
             const a = turnRects.get(visibleTurns[index - 1].id)
             const b = turnRects.get(visibleTurns[index].id)
-            if (!a || !b) continue
+            if (!a || !b || !linkVisible(a, b)) continue
             paths.push(h('path', {
               key: 'spine-' + branch.id + '-' + index,
               className: cx('cs-link-branch-spine', branchTransition && branchTransition.id === branch.id && branchTransition.mode === 'collapse' ? 'cs-link-collapse' : ''),
@@ -6083,8 +6110,14 @@ window.__ModuleLoader__.load({
         bottom: (-view.y + cullHeight) / Math.max(view.zoom, 0.01) + cullMargin,
       }
       const rectVisible = (rect) => {
-        if (detail === 'dot' || cullWidth <= 0 || cullHeight <= 0) return true
+        if (cullWidth <= 0 || cullHeight <= 0) return true
         return rect.x + rect.w >= cullBounds.left && rect.x <= cullBounds.right && rect.y + rect.h >= cullBounds.top && rect.y <= cullBounds.bottom
+      }
+
+      const linkVisible = (a, b) => {
+        if (!a || !b || cullWidth <= 0 || cullHeight <= 0) return true
+        const pad = cullMargin
+        return Math.min(a.x, b.x) - pad <= cullBounds.right && Math.max(a.x + a.w, b.x + b.w) + pad >= cullBounds.left && Math.min(a.y, b.y) - pad <= cullBounds.bottom && Math.max(a.y + a.h, b.y + b.h) + pad >= cullBounds.top
       }
 
       const renderMain = () => {
@@ -6810,6 +6843,7 @@ window.__ModuleLoader__.load({
           },
         },
           h('div', {
+            ref: worldRef,
             className: 'cs-world',
             style: {
               width: bounds.width,
